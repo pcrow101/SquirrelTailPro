@@ -1,0 +1,44 @@
+import SwiftUI
+
+struct LogTextView: View {
+    let lines: [String]
+    let fontSize: CGFloat
+    let highlightColor: (String) -> Color?
+    let scrollToLine: Int?
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            GeometryReader { geometry in
+                ScrollView([.horizontal, .vertical]) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+                            HStack(spacing: 0) {
+                                Text(String(format: "%5d", index + 1))
+                                    .font(.system(size: fontSize, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: fontSize * 4.5, alignment: .trailing)
+                                    .padding(.trailing, 8)
+
+                                Text(line)
+                                    .font(.system(size: fontSize, design: .monospaced))
+                                    .textSelection(.enabled)
+                                    .fixedSize(horizontal: true, vertical: false)
+                            }
+                            .padding(.vertical, 1)
+                            .padding(.horizontal, 4)
+                            .background(highlightColor(line) ?? .clear)
+                            .id(index + 1)
+                        }
+                    }
+                    .frame(minWidth: geometry.size.width, alignment: .leading)
+                    .padding(.vertical, 4)
+                }
+            }
+            .onChange(of: scrollToLine) { _, newValue in
+                if let line = newValue {
+                    proxy.scrollTo(line, anchor: .center)
+                }
+            }
+        }
+    }
+}
