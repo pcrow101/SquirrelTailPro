@@ -22,10 +22,9 @@ struct SearchResultsView: View {
                                 Text(result.text)
                                     .font(.system(size: fontSize, design: .monospaced))
                                     .foregroundStyle(.primary)
-                                    .fixedSize(horizontal: true, vertical: false)
-
-                                Spacer(minLength: 0)
                             }
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.vertical, 1)
                             .padding(.horizontal, 4)
                             .contentShape(Rectangle())
@@ -33,10 +32,10 @@ struct SearchResultsView: View {
                         .buttonStyle(.plain)
                     }
                 }
-                .frame(minWidth: geometry.size.width, alignment: .leading)
+                .frame(minWidth: geometry.size.width, minHeight: geometry.size.height, alignment: .topLeading)
                 .padding(.vertical, 4)
             }
+            .scrollIndicators(.visible)
         }
     }
 }
-
