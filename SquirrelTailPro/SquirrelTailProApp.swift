@@ -7,10 +7,20 @@
 
 import SwiftUI
 
+/// Holds a file URL that should be loaded by the next newly-opened ContentView tab.
+final class PendingOpen {
+    static var url: URL? = nil
+}
+
 @main
 struct SquirrelTailProApp: App {
+    init() {
+        // Enable the standard macOS tab bar so every new window becomes a tab.
+        NSWindow.allowsAutomaticWindowTabbing = true
+    }
+
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: "main") {
             ContentView()
                 .frame(minWidth: 800, minHeight: 500)
         }

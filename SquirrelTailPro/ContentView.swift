@@ -163,6 +163,13 @@ struct ContentView: View {
             }
         }
         .navigationTitle(viewModel.windowTitle)
+        .onAppear {
+            // If another tab requested opening a specific file, load it now.
+            if let url = PendingOpen.url {
+                PendingOpen.url = nil
+                viewModel.loadFile(url: url)
+            }
+        }
         .onDrop(of: [.fileURL], isTargeted: $dragOver) { providers in
             handleDrop(providers)
         }
@@ -201,10 +208,33 @@ struct ContentView: View {
             guard let data = item as? Data,
                   let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
             DispatchQueue.main.async {
-                viewModel.loadFile(url: url)
+                // If a file is already open in this tab, open the dropped file in a new tab.
+                // If this tab is empty, load it here directly.
+                if viewModel.logLines.isEmpty && !viewModel.isLoading {
+                    viewModel.loadFile(url: url)
+                } else {
+                    openFileInNewTab(url: url)
+                }
             }
         }
         return true
+    }
+
+    private func openFileInNewTab(url: URL) {
+        PendingOpen.url = url
+        let hostingController = NSHostingController(
+            rootView: ContentView().frame(minWidth: 800, minHeight: 500)
+        )
+        let newWindow = NSWindow(contentViewController: hostingController)
+        newWindow.minSize = NSSize(width: 800, height: 500)
+        newWindow.setContentSize(NSSize(width: 1300, height: 700))
+        newWindow.title = url.lastPathComponent
+        if let currentWindow = NSApp.keyWindow {
+            currentWindow.addTabbedWindow(newWindow, ordered: .above)
+        } else {
+            newWindow.makeKeyAndOrderFront(nil)
+        }
+        newWindow.makeKeyAndOrderFront(nil)
     }
 }
 

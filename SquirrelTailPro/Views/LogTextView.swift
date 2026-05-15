@@ -30,9 +30,10 @@ struct LogTextView: View {
                             .id(index + 1)
                         }
                     }
-                    .frame(minWidth: geometry.size.width, alignment: .leading)
+                    .frame(minWidth: geometry.size.width, minHeight: geometry.size.height, alignment: .topLeading)
                     .padding(.vertical, 4)
                 }
+                .scrollIndicators(.visible)
             }
             .onChange(of: scrollToLine) { _, newValue in
                 if let line = newValue {
