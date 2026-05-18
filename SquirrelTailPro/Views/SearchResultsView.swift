@@ -1,9 +1,18 @@
 import SwiftUI
 
+private struct RowWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct SearchResultsView: View {
     let results: [SearchResult]
     let fontSize: CGFloat
     let onSelectResult: (Int) -> Void
+
+    @State private var contentWidth: CGFloat = 0
 
     var body: some View {
         GeometryReader { geometry in
@@ -27,15 +36,23 @@ struct SearchResultsView: View {
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.vertical, 1)
                             .padding(.horizontal, 4)
+                            .background(GeometryReader { rowGeo in
+                                Color.clear.preference(key: RowWidthKey.self, value: rowGeo.size.width)
+                            })
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .frame(minWidth: geometry.size.width, minHeight: geometry.size.height, alignment: .topLeading)
+                .frame(
+                    minWidth: max(contentWidth, geometry.size.width),
+                    minHeight: geometry.size.height,
+                    alignment: .topLeading
+                )
                 .padding(.vertical, 4)
             }
             .scrollIndicators(.visible)
+            .onPreferenceChange(RowWidthKey.self) { contentWidth = $0 }
         }
     }
 }

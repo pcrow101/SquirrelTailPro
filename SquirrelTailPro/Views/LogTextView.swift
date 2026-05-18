@@ -1,10 +1,19 @@
 import SwiftUI
 
+private struct RowWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 struct LogTextView: View {
     let lines: [String]
     let fontSize: CGFloat
     let highlightColor: (String) -> Color?
     let scrollToLine: Int?
+
+    @State private var contentWidth: CGFloat = 0
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -27,13 +36,21 @@ struct LogTextView: View {
                             .padding(.vertical, 1)
                             .padding(.horizontal, 4)
                             .background(highlightColor(line) ?? .clear)
+                            .background(GeometryReader { rowGeo in
+                                Color.clear.preference(key: RowWidthKey.self, value: rowGeo.size.width)
+                            })
                             .id(index + 1)
                         }
                     }
-                    .frame(minWidth: geometry.size.width, minHeight: geometry.size.height, alignment: .topLeading)
+                    .frame(
+                        minWidth: max(contentWidth, geometry.size.width),
+                        minHeight: geometry.size.height,
+                        alignment: .topLeading
+                    )
                     .padding(.vertical, 4)
                 }
                 .scrollIndicators(.visible)
+                .onPreferenceChange(RowWidthKey.self) { contentWidth = $0 }
             }
             .onChange(of: scrollToLine) { _, newValue in
                 if let line = newValue {

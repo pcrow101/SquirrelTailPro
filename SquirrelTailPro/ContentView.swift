@@ -129,6 +129,24 @@ struct ContentView: View {
                 Divider()
 
                 Button {
+                    viewModel.isTailing.toggle()
+                } label: {
+                    Label("Tail", systemImage: "arrow.trianglehead.2.clockwise")
+                }
+                .help(viewModel.isTailing ? "Stop following file changes" : "Follow file changes live")
+                .symbolVariant(viewModel.isTailing ? .fill : .none)
+                .foregroundStyle(viewModel.isTailing ? Color.green : Color.primary)
+                .disabled(viewModel.logLines.isEmpty && !viewModel.isLoading)
+
+                if viewModel.isTailing {
+                    Toggle("Auto-scroll", isOn: $viewModel.autoScrollToBottom)
+                        .toggleStyle(.checkbox)
+                        .help("Automatically scroll to new lines")
+                }
+
+                Divider()
+
+                Button {
                     viewModel.highlightingEnabled.toggle()
                 } label: {
                     Label("Highlight",
