@@ -25,6 +25,23 @@ class LogViewModel {
     var selectedSearchResultLine: Int? = nil
     var scrollToLine: Int? = nil
 
+    // MARK: - Tailing
+    var isTailing: Bool = false {
+        didSet {
+            if isTailing {
+                startTailing()
+            } else {
+                stopTailing()
+            }
+        }
+    }
+    var autoScrollToBottom: Bool = true
+
+    private var currentFileURL: URL? = nil
+    private var fileOffset: UInt64 = 0
+    private var fileSource: DispatchSourceFileSystemObject? = nil
+    private var fileDescriptor: Int32 = -1
+
     private let keywordsFileURL: URL = {
         let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
         let dir = appSupport.appendingPathComponent("SquirrelTailPro", isDirectory: true)
@@ -64,19 +81,21 @@ class LogViewModel {
     }
 
     func loadFile(url: URL) {
+        stopTailing()
         isLoading = true
         statusMessage = "Status: Loading..."
         searchResults = []
+        currentFileURL = url
 
         Task {
             do {
                 let data = try Data(contentsOf: url)
-                // Try UTF-8 first, fall back to ISO Latin 1
                 let content = String(data: data, encoding: .utf8)
                     ?? String(data: data, encoding: .isoLatin1)
                     ?? ""
                 let lines = content.components(separatedBy: "\n")
                 self.logLines = lines
+                self.fileOffset = UInt64(data.count)
                 self.currentFileName = url.lastPathComponent
                 self.statusMessage = "Status: OK — \(lines.count) lines loaded"
                 self.isLoading = false
@@ -87,17 +106,112 @@ class LogViewModel {
         }
     }
 
+    // MARK: - Tailing
+
+    private func startTailing() {
+        guard let url = currentFileURL else {
+            isTailing = false
+            return
+        }
+        let fd = open(url.path, O_RDONLY | O_NONBLOCK)
+        guard fd >= 0 else {
+            statusMessage = "Status: Cannot watch file"
+            isTailing = false
+            return
+        }
+        fileDescriptor = fd
+
+        let source = DispatchSource.makeFileSystemObjectSource(
+            fileDescriptor: fd,
+            eventMask: .write,
+            queue: DispatchQueue.global(qos: .utility)
+        )
+        source.setEventHandler { [weak self] in
+            self?.readNewContent()
+        }
+        source.setCancelHandler { [weak self] in
+            if let fd = self?.fileDescriptor, fd >= 0 {
+                close(fd)
+                self?.fileDescriptor = -1
+            }
+        }
+        source.resume()
+        fileSource = source
+        statusMessage = "Status: Tailing — \(logLines.count) lines"
+    }
+
+    private func stopTailing() {
+        fileSource?.cancel()
+        fileSource = nil
+    }
+
+    private func readNewContent() {
+        guard let url = currentFileURL else { return }
+        guard let fileHandle = try? FileHandle(forReadingFrom: url) else { return }
+        defer { try? fileHandle.close() }
+
+        let currentSize = (try? fileHandle.seekToEnd()) ?? 0
+
+        // File was truncated/rotated — reload from the beginning
+        if currentSize < fileOffset {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.fileOffset = 0
+                self.logLines = []
+                self.readNewContent()
+            }
+            return
+        }
+
+        guard currentSize > fileOffset else { return }
+
+        try? fileHandle.seek(toOffset: fileOffset)
+        let newData = fileHandle.readDataToEndOfFile()
+        fileOffset = currentSize
+
+        guard !newData.isEmpty else { return }
+
+        let newText = String(data: newData, encoding: .utf8)
+            ?? String(data: newData, encoding: .isoLatin1)
+            ?? ""
+
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+
+            // The last existing line may be incomplete — merge with new data
+            let combined = (self.logLines.last ?? "") + newText
+            if !self.logLines.isEmpty { self.logLines.removeLast() }
+
+            let newLines = combined.components(separatedBy: "\n")
+            self.logLines.append(contentsOf: newLines)
+            self.statusMessage = "Status: Tailing — \(self.logLines.count) lines"
+
+            // Keep search results up to date while tailing
+            if !self.searchText.isEmpty {
+                self.performSearch()
+            }
+
+            if self.autoScrollToBottom {
+                let lastLine = self.logLines.count
+                self.scrollToLine = nil
+                Task { @MainActor in
+                    self.scrollToLine = lastLine
+                }
+            }
+        }
+    }
+
     // MARK: - Search
 
     func performSearch() {
         let pattern = searchText
         guard !pattern.isEmpty else {
             searchResults = []
-            statusMessage = "Status: OK"
+            if !isTailing { statusMessage = "Status: OK" }
             return
         }
 
-        statusMessage = "Status: Searching..."
+        if !isTailing { statusMessage = "Status: Searching..." }
 
         do {
             var options: NSRegularExpression.Options = []
@@ -112,9 +226,11 @@ class LogViewModel {
                 }
             }
             searchResults = results
-            statusMessage = "Status: OK — \(results.count) matches found"
+            if !isTailing {
+                statusMessage = "Status: OK — \(results.count) matches found"
+            }
         } catch {
-            statusMessage = "Status: Invalid regex pattern"
+            if !isTailing { statusMessage = "Status: Invalid regex pattern" }
         }
     }
 
