@@ -200,8 +200,6 @@ struct TimelineView: View {
                 }
 
                 Spacer()
-                Text("Pinch to zoom • Drag to pan")
-                    .font(.caption2).foregroundStyle(.tertiary)
             }
             .padding(.horizontal, 16)
         }
