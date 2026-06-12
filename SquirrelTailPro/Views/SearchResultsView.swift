@@ -10,6 +10,7 @@ private struct RowWidthKey: PreferenceKey {
 struct SearchResultsView: View {
     let results: [SearchResult]
     let fontSize: CGFloat
+    let highlightColor: (String) -> Color?
     let onSelectResult: (Int) -> Void
 
     @State private var contentWidth: CGFloat = 0
@@ -36,6 +37,7 @@ struct SearchResultsView: View {
                             .fixedSize(horizontal: true, vertical: false)
                             .padding(.vertical, 1)
                             .padding(.horizontal, 4)
+                            .background(highlightColor(result.text) ?? .clear)
                             .background(GeometryReader { rowGeo in
                                 Color.clear.preference(key: RowWidthKey.self, value: rowGeo.size.width)
                             })

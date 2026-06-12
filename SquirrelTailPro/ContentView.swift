@@ -12,6 +12,7 @@ struct ContentView: View {
     @State private var viewModel = LogViewModel()
     @State private var showHighlightKeywords = false
     @State private var showSearchKeywords = false
+    @State private var showTimeline = false
     @State private var dragOver = false
 
     var body: some View {
@@ -85,17 +86,17 @@ struct ContentView: View {
                     .fixedSize()
 
                     // Search results font size
-                    Button { viewModel.increaseSearchFont() } label: {
-                        Image(systemName: "plus.magnifyingglass")
-                    }
-                    .buttonStyle(.borderless)
-                    .help("Increase search font size")
-
                     Button { viewModel.decreaseSearchFont() } label: {
                         Image(systemName: "minus.magnifyingglass")
                     }
                     .buttonStyle(.borderless)
                     .help("Decrease search font size")
+
+                    Button { viewModel.increaseSearchFont() } label: {
+                        Image(systemName: "plus.magnifyingglass")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Increase search font size")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -111,6 +112,7 @@ struct ContentView: View {
                     SearchResultsView(
                         results: viewModel.searchResults,
                         fontSize: viewModel.searchFontSize,
+                        highlightColor: { viewModel.highlightColor(for: $0) },
                         onSelectResult: { lineNumber in
                             viewModel.navigateToLine(lineNumber)
                         }
@@ -167,20 +169,27 @@ struct ContentView: View {
                 }
                 .help("Configure search keywords list")
 
-                Divider()
-
-                Button { viewModel.increaseLogFont() } label: {
-                    Label("Bigger", systemImage: "plus.magnifyingglass")
+                Button { showTimeline = true } label: {
+                    Label("Timeline", systemImage: "clock.arrow.trianglehead.counterclockwise.rotate.90")
                 }
-                .help("Increase log font size")
+                .help("Show event timeline")
+                .disabled(viewModel.logLines.isEmpty)
+
+                Divider()
 
                 Button { viewModel.decreaseLogFont() } label: {
                     Label("Smaller", systemImage: "minus.magnifyingglass")
                 }
                 .help("Decrease log font size")
+
+                Button { viewModel.increaseLogFont() } label: {
+                    Label("Bigger", systemImage: "plus.magnifyingglass")
+                }
+                .help("Increase log font size")
             }
         }
-        .navigationTitle(viewModel.windowTitle)
+        .navigationTitle("SquirrelTail Pro 🐿️")
+        .background(WindowAccessor(tabTitle: viewModel.windowTitle))
         .onAppear {
             // If another tab requested opening a specific file, load it now.
             if let url = PendingOpen.url {
@@ -199,6 +208,12 @@ struct ContentView: View {
         .sheet(isPresented: $showSearchKeywords) {
             SearchKeywordsSheet(keywords: $viewModel.searchKeywords) {
                 viewModel.saveSearchKeywords()
+            }
+        }
+        .onChange(of: showTimeline) { _, show in
+            if show {
+                openTimelineWindow()
+                showTimeline = false
             }
         }
         .overlay(alignment: .bottom) {
@@ -222,6 +237,9 @@ struct ContentView: View {
 
     private func handleDrop(_ providers: [NSItemProvider]) -> Bool {
         guard let provider = providers.first else { return false }
+        // Capture the target window NOW, while the drag is still active and
+        // keyWindow is guaranteed to be the window receiving the drop.
+        let targetWindow = NSApp.keyWindow
         provider.loadItem(forTypeIdentifier: UTType.fileURL.identifier, options: nil) { item, _ in
             guard let data = item as? Data,
                   let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
@@ -231,14 +249,39 @@ struct ContentView: View {
                 if viewModel.logLines.isEmpty && !viewModel.isLoading {
                     viewModel.loadFile(url: url)
                 } else {
-                    openFileInNewTab(url: url)
+                    openFileInNewTab(url: url, in: targetWindow)
                 }
             }
         }
         return true
     }
 
-    private func openFileInNewTab(url: URL) {
+    private func openTimelineWindow() {
+        let timelineView = TimelineView(
+            logLines: viewModel.logLines,
+            initialAttributes: viewModel.timelineAttributes,
+            onNavigateToLine: { lineNumber in
+                viewModel.navigateToLine(lineNumber)
+            },
+            onSaveAttributes: { attrs in
+                viewModel.timelineAttributes = attrs
+                viewModel.saveTimelineAttributes()
+            }
+        )
+        let hostingController = NSHostingController(rootView: timelineView)
+        let window = NSWindow(contentViewController: hostingController)
+        window.title = "Timeline — \(viewModel.currentFileName ?? "Log")"
+        window.setContentSize(NSSize(width: 1000, height: 600))
+        window.minSize = NSSize(width: 600, height: 400)
+        window.styleMask = [.titled, .closable, .resizable, .miniaturizable]
+        window.center()
+        window.makeKeyAndOrderFront(nil)
+        // Keep a reference so the window isn't deallocated
+        let controller = NSWindowController(window: window)
+        controller.showWindow(nil)
+    }
+
+    private func openFileInNewTab(url: URL, in targetWindow: NSWindow? = nil) {
         PendingOpen.url = url
         let hostingController = NSHostingController(
             rootView: ContentView().frame(minWidth: 800, minHeight: 500)
@@ -246,9 +289,14 @@ struct ContentView: View {
         let newWindow = NSWindow(contentViewController: hostingController)
         newWindow.minSize = NSSize(width: 800, height: 500)
         newWindow.setContentSize(NSSize(width: 1300, height: 700))
-        newWindow.title = url.lastPathComponent
-        if let currentWindow = NSApp.keyWindow {
-            currentWindow.addTabbedWindow(newWindow, ordered: .above)
+        newWindow.title = "SquirrelTail Pro 🐿️"
+        newWindow.tab.title = url.lastPathComponent
+        // Prefer the explicitly captured window; fall back to keyWindow or any visible window.
+        let parent = targetWindow
+            ?? NSApp.keyWindow
+            ?? NSApp.windows.first(where: { $0.isVisible && !($0 is NSPanel) })
+        if let parent {
+            parent.addTabbedWindow(newWindow, ordered: .above)
         } else {
             newWindow.makeKeyAndOrderFront(nil)
         }
@@ -258,4 +306,41 @@ struct ContentView: View {
 
 #Preview {
     ContentView()
+}
+
+/// Forces the hosting NSWindow to always show the tab bar (even with a single tab)
+/// and sets the tab's title independently of the window's title.
+private struct WindowAccessor: NSViewRepresentable {
+    let tabTitle: String
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        ensureTabBarVisible(for: view, attempt: 0)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        // Keep the tab title in sync with the bound value.
+        DispatchQueue.main.async {
+            if let window = nsView.window {
+                window.tab.title = tabTitle
+            }
+        }
+    }
+
+    private func ensureTabBarVisible(for view: NSView, attempt: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+            guard let window = view.window else {
+                if attempt < 20 { ensureTabBarVisible(for: view, attempt: attempt + 1) }
+                return
+            }
+            window.tabbingMode = .preferred
+            window.tab.title = tabTitle
+            if let tabGroup = window.tabGroup, !tabGroup.isTabBarVisible {
+                window.toggleTabBar(nil)
+            } else if window.tabGroup == nil, attempt < 20 {
+                ensureTabBarVisible(for: view, attempt: attempt + 1)
+            }
+        }
+    }
 }

@@ -56,16 +56,23 @@ class LogViewModel {
         return dir.appendingPathComponent("search_keywords.txt")
     }()
 
+    private let timelineAttributesFileURL: URL = {
+        let appSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
+        let dir = appSupport.appendingPathComponent("SquirrelTailPro", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent("timeline_attributes.json")
+    }()
+
+    var timelineAttributes: [TimelineAttribute] = []
+
     init() {
         loadHighlightKeywords()
         loadSearchKeywords()
+        loadTimelineAttributes()
     }
 
     var windowTitle: String {
-        if let name = currentFileName {
-            return "SquirrelTailPro — \(name)"
-        }
-        return "SquirrelTailPro"
+        return currentFileName ?? "Untitled"
     }
 
     // MARK: - File Loading
@@ -301,6 +308,23 @@ class LogViewModel {
             searchText = keyword
         } else {
             searchText += "|\(keyword)"
+        }
+    }
+
+    // MARK: - Timeline Attribute Persistence
+
+    func loadTimelineAttributes() {
+        if let data = try? Data(contentsOf: timelineAttributesFileURL),
+           let attrs = try? JSONDecoder().decode([TimelineAttribute].self, from: data) {
+            timelineAttributes = attrs
+        } else {
+            timelineAttributes = TimelineAttribute.defaults
+        }
+    }
+
+    func saveTimelineAttributes() {
+        if let data = try? JSONEncoder().encode(timelineAttributes) {
+            try? data.write(to: timelineAttributesFileURL)
         }
     }
 }
