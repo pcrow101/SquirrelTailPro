@@ -128,7 +128,6 @@ struct ContentView: View {
                 }
                 .help("Open log file")
 
-                Divider()
 
                 Button {
                     viewModel.isTailing.toggle()
@@ -146,7 +145,8 @@ struct ContentView: View {
                         .help("Automatically scroll to new lines")
                 }
 
-                Divider()
+                Text("|")
+                    .foregroundStyle(.secondary)
 
                 Button {
                     viewModel.highlightingEnabled.toggle()
@@ -175,7 +175,8 @@ struct ContentView: View {
                 .help("Show event timeline")
                 .disabled(viewModel.logLines.isEmpty)
 
-                Divider()
+                Text("|")
+                    .foregroundStyle(.secondary)
 
                 Button { viewModel.decreaseLogFont() } label: {
                     Label("Smaller", systemImage: "minus.magnifyingglass")
