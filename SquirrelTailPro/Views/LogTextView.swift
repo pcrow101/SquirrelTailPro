@@ -54,7 +54,7 @@ struct LogTextView: View {
             }
             .onChange(of: scrollToLine) { _, newValue in
                 if let line = newValue {
-                    proxy.scrollTo(line, anchor: .center)
+                    proxy.scrollTo(line, anchor: .bottomLeading)
                 }
             }
         }

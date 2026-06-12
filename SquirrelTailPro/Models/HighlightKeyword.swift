@@ -18,6 +18,13 @@ struct HighlightKeyword: Identifiable, Codable, Equatable {
         self.color = color
     }
 
+    static let defaults: [HighlightKeyword] = [
+        HighlightKeyword(keyword: "FATAL", color: "#9B59B6"),
+        HighlightKeyword(keyword: "ERROR", color: "#FF3B30"),
+        HighlightKeyword(keyword: "TST_STEP", color: "#007AFF"),
+        HighlightKeyword(keyword: "FAIL", color: "#E74C3C"),
+    ]
+
     init(from decoder: Decoder) throws {
         // Decode from the Python format: [keyword, color]
         var container = try decoder.unkeyedContainer()
